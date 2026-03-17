@@ -1,0 +1,865 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <title>Food Collection Task</title> 
+
+    <!-- Load jsPsych library -->
+    <script src="jspsych-8.2.2/jspsych.js"></script>
+
+    <!-- Load jsPsych plug-ins -->
+    <script src="jspsych-8.2.2/plugins/plugin-image-keyboard-response.js"></script>
+    <script src="jspsych-8.2.2/plugins/plugin-fullscreen.js"></script>
+    <script src="jspsych-8.2.2/plugins/plugin-preload.js"></script>
+    <script src="jspsych-8.2.2/plugins/plugin-fullscreen.js"></script>
+    <script src="jspsych-8.2.2/plugins/plugin-call-function.js"></script>
+    <script src="jspsych-8.2.2/plugins/plugin-survey-likert.js"></script>
+    <script src="jspsych-8.2.2/plugins/plugin-survey-html-form.js"></script>
+
+    <!-- Load Pavlovia plug-ins -->
+    <script type="text/javascript" src="lib/jspsych-7-pavlovia-2022.1.1.js"></script>
+
+    <!-- Load custom plug-ins -->
+    <script src="jspsych-8.2.2/myplugins/jsPsychCfLearning_instructions.js"></script>
+    <script src="jspsych-8.2.2/myplugins/jsPsychCfLearning_animal_choice.js"></script>
+    <script src="jspsych-8.2.2/myplugins/jsPsychCfLearning_comprehension.js"></script>
+    <script src="jspsych-8.2.2/myplugins/jsPsychCfLearning_settings.js"></script>
+    <script src="jspsych-8.2.2/myplugins/jsPsychCfLearning_trial.js"></script>
+    <script src="jspsych-8.2.2/myplugins/jsPsychCfLearning_feedback.js"></script>
+    <script src="jspsych-8.2.2/myplugins/jsPsychCfLearning_slider.js"></script>
+    <script src="jspsych-8.2.2/myplugins/jsPsychCfLearning_audio_test.js"></script>
+    <script src="jspsych-8.2.2/myplugins/jspsych-survey-likert-multiple.js"></script>
+    <script src="jspsych-8.2.2/myplugins/lsas_questionnaire.js"></script>
+
+    <!-- Load CSS styles -->
+    <link rel="stylesheet" href="jspsych-8.2.2/css/jspsych.css">
+    <link rel="stylesheet" href="jspsych-8.2.2/css/cf-learning-styles.css">
+
+    <!-- Hide cursor -->
+    <style>
+      .hide-cursor,
+        .hide-cursor * {
+            cursor: none !important;
+        }
+    </style>
+
+  </head>
+  <body>
+    <div id="jspsych-target"></div>
+  </body>
+  <script>
+
+/* ===== SET UP ===== */
+
+// capture task start time
+const taskStarted = new Date().toISOString();
+
+// start tally for interaction events
+var event_tally = {
+  blur: 0,
+  focus: 0,
+  fullscreenenter: 0,
+  fullscreenexit: 0
+};
+
+const jsPsych = initJsPsych({
+  display_element: 'jspsych-target',
+  on_interaction_data_update: function(data) {
+    if (data.event in event_tally) {
+      event_tally[data.event]++;
+    }
+
+    var last_trial = jsPsych.data.getLastTrialData().values()[0];
+    var current_count = last_trial?.[`interaction_${data.event}`] || 0;
+
+    var update = {};
+    update[`interaction_${data.event}`] = current_count + 1;
+    jsPsych.data.addDataToLastTrial(update);
+  }
+});
+
+// ---- SAFE URL PARAM PARSER ----
+function safeURLParams() {
+    const safeSearch = window.location.search.replace(/%(?![0-9A-Fa-f]{2})/g, '%25');
+    return new URLSearchParams(safeSearch);
+}
+const qp = safeURLParams();
+
+function getParamCI(name) {
+    const val = qp.get(name) ?? qp.get(name.toLowerCase()) ?? qp.get(name.toUpperCase());
+    return val === null ? null : val.trim();
+}
+
+const PROLIFIC_PID = getParamCI('PROLIFIC_PID');
+const PROLIFIC_STUDY_ID = getParamCI('STUDY_ID');
+const PROLIFIC_SESSION_ID = getParamCI('SESSION_ID');
+const VERSION = 3; // Change for each version of the study
+
+// Add date and start time properties to all trials
+jsPsych.data.addProperties({
+  subject_id: PROLIFIC_PID,
+  study_id: PROLIFIC_STUDY_ID,
+  session_id: PROLIFIC_SESSION_ID,
+  task_date: taskStarted,
+  study_version: VERSION
+});
+
+// ---- CONSENT FLOW ----
+const surveyURL = null; // replace with survey URL if any 
+const prolificURL = "https://app.prolific.com/submissions/complete?cc=C158FSIS"
+
+/* init connection with pavlovia.org */
+const pavlovia_init = {
+    type: jsPsychPavlovia,
+    command: "init",
+    participantId: PROLIFIC_PID
+};
+
+/* finish connection with pavlovia.org */
+var pavlovia_finish = {
+    type: jsPsychPavlovia,
+    command: "finish",
+    participantId: PROLIFIC_PID + "_" + PROLIFIC_STUDY_ID,
+    on_finish: function () {
+      document.body.style.backgroundColor = '#ffffff';
+
+      if (surveyURL) {
+        // Build URL with Prolific parameters
+        const pid = encodeURIComponent(PROLIFIC_PID || "");
+        const sid = encodeURIComponent(PROLIFIC_SESSION_ID || "");
+        const stid = encodeURIComponent(PROLIFIC_STUDY_ID || "");
+        const url = `${surveyURL}?PROLIFIC_PID=${pid}&SESSION_ID=${sid}&STUDY_ID=${stid}`; 
+        // Update message and redirect
+        document.body.innerHTML = `
+          <div style="padding: 32px; font: 16px/1.4 ui-sans-serif, system-ui; text-align: center;">
+            <p>Data saved successfully!</p>
+            <p>Redirecting to survey...</p>
+          </div>`;
+        
+        setTimeout(function() { window.location.href = url; }, 2000);
+      } else if (prolificURL) {
+        // No survey - redirect to prolific url
+        document.body.innerHTML = `
+          <div style="padding: 32px; font: 16px/1.4 ui-sans-serif, system-ui; text-align: center;">
+            <p style="font-size: 20px; color: #2e7d32;">Thank you for your participation!</p>
+            <p>To log your completion, please click <b>"Leave the page"</b> when prompted, and you will be redirected back to Prolific.</p>
+            <p><strong>Important:</strong> Please do not close or refresh this window in the meantime or your participation may not be recorded.</p>
+          </div>`;
+
+        setTimeout(function () { location.href = prolificURL; }, 10000);
+      }
+    }
+  };
+
+    // Get task config
+    var settingsPlugin = new jsPsychCfTaskSettings(jsPsych);
+    var mockDisplay = document.createElement('div');
+    var settingsConfig = {
+      pilot_mode: false,
+      num_blocks: 3,
+      num_stim: 6,
+      trials_per_block: 45
+    };
+
+    settingsPlugin.trial(mockDisplay, settingsConfig);
+    const practice_trials = window.CF_SETTINGS.practice_trials; // practice trials set 1 config
+    const real_trials = window.CF_SETTINGS; // real task config
+
+    /* ===== DEFINE TASK COMPONENTS ===== */
+    
+    /* set up */
+    var audio = ['audio/0001-Block.wav', 'audio/0002-Block.wav', 'audio/0003-Block.wav', 'audio/0004-Block.wav', 'audio/0005-Block.wav',
+      'audio/0006-Block.wav', 'audio/0007-Block.wav', 'audio/0008-Block.wav', 'audio/0009-Block.wav', 'audio/0010-Block.wav', 'audio/0011-Block.wav',
+      'audio/0012-Block.wav', 'audio/0013-Block.wav', 'audio/0014-Block.wav', 'audio/0015-Block.wav', 'audio/0016-Block.wav', 'audio/0017-Block.wav',
+      'audio/0018-Block.wav', 'audio/0019-Block.wav', 'audio/0020-Block.wav', 'audio/0021-Block.wav', 'audio/0022-Block.wav', 'audio/0023-Block.wav',
+      'audio/0024-Block.wav', 'audio/0025-Block.wav', 'audio/0026-Block.wav', 'audio/0027-Block.wav', 'audio/0028-Block.wav', 'audio/0029-Block.wav',
+      'audio/0030-Block.wav', 'audio/0031-Block.wav', 'audio/0032-Block.wav', 'audio/0033-Block.wav', 'audio/0034-Block.wav', 'audio/0035-Block.wav', 
+      'audio/0036-Block.wav', 'audio/0037-Block.wav', 'audio/0038-Block.wav', 'audio/0039-Block.wav', 'audio/0040-Block.wav', 'audio/0041-Block.wav',
+      'audio/0042-Block.wav', 'audio/0043-Block.wav', 'audio/0044-Block.wav', 'audio/0045-Block.wav', 'audio/0046-Block.wav', 'audio/0047-Block.wav',
+      'audio/0048-Block.wav', 'audio/0049-Block.wav', 'audio/0050-Block.wav', 'audio/0051-Block.wav', 'audio/0052-Block.wav', 
+      'audio/0053-Block.wav', 'audio/0054-Block.wav', 'audio/0055-Block.wav', 'audio/0056-Block.wav']
+
+    var preload = {
+      type: jsPsychPreload,
+      task_stimuli: window.CF_SETTINGS.task_stimuli,
+      audio: audio,
+      auto_preload: true
+    };
+
+    /* audio test */
+    const audio_test1 = {
+      type: jsPsychCfLearning_instructions,
+      background_image: null,
+      stimulus_left: 'img/instructions/1.png',
+      stimulus_right: 'img/instructions/2.png',
+      stim_left_id: 'stim_A',
+      stim_right_id: 'stim_b',
+      outcome_image:'img/instructions/outcome.png',
+      wait_for_audio: true,
+      block: 0,
+      audio: ['audio/0049-Block.wav'],
+      pages: ["<p>Before we start, you need to complete an audio test.</p><p>Press <b>1, 2, 3, or 4</b> on your keyboard to choose the animal that you hear. Or, press <b>5</b> to repeat the audio.</p>"
+      ],
+    }
+
+    const audio_test2 = {
+        type: jsPsychCfLearning_audioTest,
+        block: 0,
+        pages: [
+            '<p>What animal did you just hear?</p>',
+            '<p>Incorrect, please adjust your volume and try again.</p>',
+            
+            '<p>What animal did you just hear?</p>',
+            '<p>Incorrect, please adjust your volume and try again.</p>',
+        ],
+        option_images: [
+            [ 'img/audio_check/fox.png',
+              'img/audio_check/bear.png',
+              'img/audio_check/tiger.png',
+              'img/audio_check/elephant.png'],
+            [ 'img/audio_check/fox.png',
+              'img/audio_check/bear.png',
+              'img/audio_check/tiger.png',
+              'img/audio_check/elephant.png']
+        ],
+        correct_answer: [2, 0],
+        audio: [
+          'audio/0050-Block.wav', 
+          'audio/0052-Block.wav',
+
+          'audio/0051-Block.wav', 
+          'audio/0052-Block.wav'
+        ],
+        wait_for_audio: true,
+        background_image: null,
+    };
+
+    /* Define instructions */
+    const instructions_1a = {
+      type: jsPsychCfLearning_instructions,
+      background_image: 'img/backgrounds/field_bg.jpg',
+      stimulus_left: 'img/instructions/1.png',
+      stimulus_right: 'img/instructions/2.png',
+      stim_left_id: 'stim_A',
+      stim_right_id: 'stim_b',
+      outcome_image:'img/instructions/outcome.png',
+      wait_for_audio: true,
+      show_demo: [false, false],
+      show_outcome: [false, false],
+      show_counterfactual: [false, false],
+      block: 0,
+      audio: [
+        'audio/0001-Block.wav',
+        'audio/0002-Block.wav'
+      ],
+      pages: [
+        "<p><b><span style='font-size: 28px;'>Welcome to the mountain!</span></b> <br>The winter is coming soon and animals are working hard to prepare.</p>",
+        "<p>As the guardian of the mountain, your job is to help animals collect as much food as possible so they will have enough to keep full until spring. </p>",
+      ],
+    }
+
+    const instructions_1b = {
+      type: jsPsychAnimalChoice,
+      stimuli: [
+        'img/animals/deer.png',
+        'img/animals/bird.png',
+        'img/animals/squirrel.png'
+      ],
+      labels: ['Deer', 'Bird', 'Squirrel'],
+      prompt: '<p style="font-size: 28px;">Which animal would you like to help today?</p>Press <strong>1</strong>, <strong>2</strong>, or <strong>3</strong> to select, then press <strong>SPACE</strong> to confirm.</p>',
+      stimulus_height: 200,
+      stimulus_width: 200, 
+      block: 0,
+      require_confirmation: true,
+      audio: [
+        'audio/0003-Block.wav'
+      ],
+      wait_for_audio: true,
+      background_image: 'img/backgrounds/field_bg.jpg'
+    };
+
+    const instructions_1c = {
+        type: jsPsychCfLearning_instructions,
+        background_image: 'img/backgrounds/field_bg.jpg',
+        stimulus_left: 'img/instructions/1.png',
+        stimulus_right: 'img/instructions/3.png',
+        stim_left_id: 'stim_A',
+        stim_right_id: 'stim_b',
+        outcome_image:'img/instructions/outcome.png',
+        block: 0,
+        wait_for_audio: true,
+        audio: [
+          'audio/0004-Block.wav', 
+          'audio/0005-Block.wav',
+          'audio/0006-Block.wav', 
+          'audio/0007-Block.wav',
+          'audio/0008-Block.wav',
+          'audio/0009-Block.wav',
+          'audio/0010-Block.wav',
+          'audio/0011-Block.wav',
+          'audio/0012-Block.wav',
+          'audio/0013-Block.wav',
+          'audio/0014-Block.wav',
+          'audio/0015-Block.wav',
+        ],
+        pages: [
+          "<p>To help your animal, you will be searching through different places to collect food.</p>",
+          "<p>On every turn, you will be given two options for places that you can search, and you have 10 seconds to make a choice.</p><p>To pick the place you want to search, you will use the <b>f</b> and <b>j</b> keys on your keyboard.<p>",
+          "<p>Some places will have more food than other places.</p><p>This means that you can collect the most food by learning which places tend to have more food than others.</p>",
+          "<p>However, you might not always find <b>exactly</b> the same amount of food in the same place.</p>",
+          "<p>Let's look at an example!</p><p>Here, you will search in different fields to collect grain.</p>",
+          "<p>To pick the left option, press <b>f</b>. To pick the right option, press <b>j</b>.</p><p>For now, try picking the left field.</p>",
+          "<p>Once you make a choice, the field you selected will be highlighted in blue.</p><p>You will also see how much food you found.</p><p>Look, you collected five pieces of grain for your animal!</p>",
+          "<p>Now, you will also see how much grain you would have found if you searched the <b>other</b> field!</p>",
+          "<p>You could have found 10 pieces of grain in the other field! That means the other field would have been a better choice.</p>",
+          "<p>Remember, this is what you would have found if you had chosen the other option. It does not add to the amount of grain you found, but you will be able to use this information in the future.</p><p>On this turn, you still only collected 5 pieces of grain.</p>",
+          "<p>Your goal is to figure out the best places to search, and choose them to collect the most food for your animal.</p>",
+          "<p>Here is a helpful hint!</p><p>Places that have a lot of food early on will continue to have a lot of food throughout the game.</p><p>Places will not run out of food.</p>",
+        ],
+        show_demo:           [false, false, false, false, true, true, true, true, true, true, false, false],
+        show_outcome:        [false, false, false, false, false, true, false, false, false, false, false, false],
+        show_counterfactual: [false, false, false, false, false, false, false, true, false, false, false, false],
+        stim_left_id: 'stim_A',
+        stim_right_id: 'stim_B',
+        fixed_outcomes: {
+          'stim_A': 5,
+          'stim_B': 10},
+        left_key: 'f',
+        key_forward: ' ',
+        animal_image: function() {
+          return window.selectedAnimal.stimulus;
+        },
+      } 
+
+    const instructions_1d = {
+      type: jsPsychCfLearning_comprehension,
+      block: 0,
+      pages: [
+        // Q1
+        '<p>Will the same place always give you <b>exactly</b> the same amount of food every time you pick it?</p>',
+        '<p>That&apos;s right!</p>',         
+        '<p>No, the same place will not always give you exactly the same amount of food.</p>',
+        
+        //Q2
+        '<p>To search through a place, what keys do you use?</p>',
+        '<p>Correct!</p>',         
+        '<p>That&apos;s not right. You need to use the f key to pick the left option and the j key to pick the right option. Let&apos;s try again!</p>',
+
+        //Q3
+        '<p>If a place gives you a lot of food in the beginning, will it always give you a lot of food?</p>',
+        '<p>Good job! This means that good places will stay good, and bad places will stay bad. You should always try to pick the good places to collect as much food as possible. </p>',         
+        '<p>That&apos;s wrong! You will always find a similar amount of food at the same place. This means that good places will stay good, and bad places will stay bad. Let&apos;s try again!</p>',
+      
+        //Q4 
+        '<p>Do you also get the food from the place that you did not choose?</p>',
+        '<p>Exactly! Only food from the place you picked is given to your animal.</p>',
+        '<p>No. Only food from the place you picked is given to your animal. You can see what you <b>would have gotten</b> if you picked the other place, but that food is not given to your animal. Let&apos;s try again!</p>'
+      ],
+      options: [
+        ['Yes', 'No'],   
+        ['1/2 keys','f/j keys'],     
+        ['Yes', 'No'],    
+        ['Yes', 'No']               
+      ],
+      correct_answer: [1, 1, 0, 1],  
+      audio: [
+        'audio/0019-Block.wav',
+        'audio/0020-Block.wav',
+        'audio/0021-Block.wav',
+
+        'audio/0016-Block.wav',
+        'audio/0017-Block.wav',
+        'audio/0018-Block.wav',
+
+        'audio/0022-Block.wav',
+        'audio/0023-Block.wav',
+        'audio/0024-Block.wav',
+
+        'audio/0025-Block.wav',
+        'audio/0026-Block.wav',
+        'audio/0027-Block.wav',
+      ],
+      background_image: 'img/backgrounds/field_bg.jpg',
+      wait_for_audio: true,
+      animal_image: function() {
+        return window.selectedAnimal.stimulus;
+      }
+    };
+
+    const instructions_1e = {
+      type: jsPsychCfLearning_instructions,
+      background_image: 'img/backgrounds/field_bg.jpg',
+      stimulus_left: 'img/instructions/1.png',
+      stimulus_right: 'img/instructions/3.png',
+      stim_left_id: 'stim_A',
+      stim_right_id: 'stim_b',
+      outcome_image:'img/instructions/outcome.png',
+      wait_for_audio: true,
+      show_demo: [false],
+      show_outcome: [false],
+      show_counterfactual: [false],
+      block: 0,
+      audio: [
+        'audio/0028-Block.wav'
+      ],
+      pages: [
+        "<p>Good job! Let&apos;s practice searching for food in different fields.</p><p>You will have 5 chances to collect as much grain as possible.</p>",
+      ],
+      animal_image: function() {
+        return window.selectedAnimal.stimulus;
+      }
+    }
+
+    const instructions_2a = {
+      type: jsPsychCfLearning_instructions,
+      block: 0,
+      pages: [
+        '<p>Great job collecting food for your animal!</p><p>In the real game, you will see more places but the goal will still be the same.</p><p>Learn which places are good and bad to collect as much food as possible.</p>',
+        '<p>Before you play the real game, there is something else you need to know.</p>',
+        '<p>Once every few turns, you will be asked to tell us how you are feeling using a happiness slider. Instead of how happy you are in your life generally, we want to hear about how you are feeling right now.</p>',
+        '<p>If you feel happy, you should move the slider closer to the happy face on the right side by holding down the <b>j</b> key.</p><p>If you feel unhappy, you should move the slider closer to the sad face on the left side by holding down the <b>f</b> key.</p><p>Once you are done moving the slider, press the <b>space bar</b> to confirm your response and move on.</p>',
+        '<p>You <b>have to</b> move the slider in order to move on. If you feel neither happy nor unhappy, you can always move the slider a little and move it back to the middle. </p>',
+        '<p>The closer you move to the end of the slider tells us how strongly you feel. For example, you should move the slider all the way to the right if you feel very happy, but only a little to the right if you feel a little happy.</p>',
+        '<p>Let&apos;s give that a try!</p><p>What should you do if you feel <b>very happy?</b></p>'
+      ],
+      show_happiness_slider: [false, false, true, true, true, true, true],
+      allow_slider_interaction: [false, false, false, false, false, false, true], 
+      require_slider_response: [false, false, false, false, false, false, true],
+      sad_face_image: 'img/slider/sad.png',
+      happy_face_image: 'img/slider/happy.png',
+      wait_for_audio: true,
+      audio: [
+        'audio/0029-Block.wav',
+        'audio/0030-Block.wav',
+        'audio/0031-Block.wav',
+        'audio/0032-Block.wav',
+        'audio/0033-Block.wav',
+        'audio/0034-Block.wav',
+        'audio/0035-Block.wav',
+      ],
+      image_size: 120,
+      slider_labels: ['Very Sad', 'Very Happy'],
+      slider_prompt: 'How are you feeling right now?',
+      slider_width: 600,
+      slider_min: 0,
+      slider_max: 100,
+      slider_start: 50,
+      slider_step: 1,
+      keyboard_step_speed: 50,
+      animal_image: function() {
+        return window.selectedAnimal.stimulus;
+      }
+    };
+
+    const instructions_2b = {
+      type: jsPsychCfLearning_instructions,
+      block: 0,
+      pages: [
+        '<p>Good job!</p><p>After that, you will also be asked to tell us how <b>bored</b> you feel with a slider just like the one you practiced with earlier.',
+        '<p>Let&apos;s try that as well!</p><p>What should you do if you feel <b>very bored?</p>',      
+        '<p>Great!</p><p>Remember, we want to know how you are feeling now, so even if you feel just a little different from before, you should give different ratings on the slider!</p>'
+      ],
+      show_happiness_slider: [true, true, false],
+      allow_slider_interaction: [false, true, false], 
+      require_slider_response: [false, true, false],
+      sad_face_image: 'img/slider/excited.png',
+      happy_face_image: 'img/slider/bored.png',
+      wait_for_audio: true,
+      audio: [
+        'audio/0036-Block.wav',
+        'audio/0055-Block.wav',
+        'audio/0056-Block.wav'
+      ],
+      image_size: 120,
+      slider_labels: ['Not Bored<br>At All', 'Very Bored'],
+      slider_prompt: 'How bored are you feeling right now?',
+      slider_width: 600,
+      slider_min: 0,
+      slider_max: 100,
+      slider_start: 50,
+      slider_step: 1,
+      keyboard_step_speed: 50,
+      animal_image: function() {
+        return window.selectedAnimal.stimulus;
+      }
+    };
+
+     const instructions_2c = {
+      type: jsPsychCfLearning_instructions,
+      block: 0,
+      pages: [
+        '<p>You are almost ready to start the real game!<p></p>Here are some final details.</p>',
+        '<p>In the game, you will visit three types of environments to collect different types of foods.</p><p>Once you finish collecting food in each environment, you will get to see the amount of food you collected there.</p>',
+        '<p>At the end of the game, the total amount of food you collected from all the environments will be added together and converted into a <b>monetary bonus</b>.</p><p>So, you should try to collect as much food as possible.</p>',
+        '<p>You are now ready to start. Good luck helping your animal!</p>',
+      ],
+      wait_for_audio: true,
+      audio: [
+        'audio/0038-Block.wav',
+        'audio/0039-Block.wav',
+        'audio/0040-Block.wav',
+        'audio/0041-Block.wav'
+      ],
+      animal_image: function() {
+        return window.selectedAnimal.stimulus;
+      }
+    }
+
+    /* Define block components */
+    const block_start_message = (block_num, real_trials) => {
+      
+      const block_type = real_trials.all_blocks[block_num].type;
+      const outcome_image = real_trials.block_info[block_num]?.outcome_image || null;
+      
+      const instructions_by_type = {
+        tree: [`Now, you will help your animal collect acorns in different trees.`],
+        leaf: [`Now, you will help your animal collect peanuts under different leaf piles.`],
+        bush: [`Now, you will help your animal collect berries in different bushes.`]
+      };
+
+      const audio_by_type = {
+        tree: ['audio/0042-Block.wav'],
+        leaf: ['audio/0043-Block.wav'],
+        bush: ['audio/0044-Block.wav']
+      };
+
+      return {
+        type: jsPsychCfLearning_instructions,
+        block: block_num,
+        pages: instructions_by_type[block_type],
+        background_image: real_trials.all_blocks[block_num].background,
+        outcome_image: outcome_image,  
+        audio: audio_by_type[block_type],
+        wait_for_audio: true,
+        animal_image: function() {
+          return window.selectedAnimal.stimulus;
+        }
+      };
+    };
+
+    const block_feedback = (block_num, real_trials) => {
+      const outcome_type = real_trials.all_blocks[block_num].outcome_type;
+      const instructions_by_type = {
+        Acorns:[
+          '<h1 style="font-size: clamp(24px, 4vmin, 32px); color: #5d4037; margin-bottom: 2vh;"> Good job! Let&apos;s see how many acorns you collected from the trees!</h1>', 
+          '<h1 style="font-size: clamp(24px, 4vmin, 32px); color: #5d4037; margin-bottom: 2vh;"> You collected...</h1>'
+        ],
+        Peanuts:[
+          '<h1 style="font-size: clamp(24px, 4vmin, 32px); color: #5d4037; margin-bottom: 2vh;"> Good job! Let&apos;s see how many peanuts you collected from the leaf piles!</h1>', 
+          '<h1 style="font-size: clamp(24px, 4vmin, 32px); color: #5d4037; margin-bottom: 2vh;"> You collected...</h1>'
+        ],
+        Berries:[
+          '<h1 style="font-size: clamp(24px, 4vmin, 32px); color: #5d4037; margin-bottom: 2vh;"> Good job! Let&apos;s see how many berries you collected from the bushes!</h1>',
+          '<h1 style="font-size: clamp(24px, 4vmin, 32px); color: #5d4037; margin-bottom: 2vh;"> You collected...</h1>'
+        ],
+      };
+
+      const audio_by_type = {
+        Acorns: [
+          'audio/0045-Block.wav',
+          'audio/0048-Block.wav'
+        ],
+        Peanuts: [
+          'audio/0046-Block.wav',
+          'audio/0048-Block.wav'
+        ],
+        Berries: [
+          'audio/0047-Block.wav',
+          'audio/0048-Block.wav'
+        ]
+      };
+
+      const image_by_type = {
+        Acorns:['img/feedback/bag_open_acorn.png'],
+        Peanuts:['img/feedback/bag_open_peanut.png'],
+        Berries:['img/feedback/bag_open_berry.png'],
+      }
+
+      return {
+        type: jsPsychBlockFeedback,
+        block_num: block_num,
+        outcome_type: outcome_type,
+        background_image: real_trials.all_blocks[block_num].background,
+        pages_text: instructions_by_type[outcome_type],
+        sack_closed_image: 'img/feedback/bag_closed.png',
+        sack_open_image: image_by_type[outcome_type],
+        audio: audio_by_type[outcome_type],
+        wait_for_audio: true,
+        animal_image: function() {
+          return window.selectedAnimal.stimulus;
+        }
+      }
+    };
+
+    /* Define feedback */
+
+    const task_feedback1 = {
+      type: jsPsychSurveyLikert,
+      questions: [
+        {
+          prompt: "How clear were the instructions?", 
+          labels: ["Very unclear", "Not clear", "Somewhat clear", "Clear", "Very clear"],
+          required: true 
+        },
+        {
+          prompt: "How fun was the task?", 
+          labels: ["Very boring", "Boring", "Somewhat fun", "Fun", "Very fun"],
+          required: true 
+        }
+      ],
+      preamble: `
+        <style>
+          #jspsych-survey-likert-form {
+            background: white;
+            padding: 30px 40px;
+            border-radius: 8px;
+          }
+        </style>
+      `,
+      on_load: function() {
+        document.documentElement.classList.remove('hide-cursor');
+        
+        // Set background on both body AND the display element
+        const displayElement = document.getElementById('jspsych-target');
+        document.body.style.backgroundImage = 'url("img/backgrounds/field_bg.jpg")';
+        document.body.style.backgroundSize = 'cover';
+        displayElement.style.backgroundImage = 'url("img/backgrounds/field_bg.jpg")';
+        displayElement.style.backgroundSize = 'cover';
+        displayElement.style.minHeight = '100vh';
+      }
+    };
+
+    const task_feedback2 = {
+      type: jsPsychSurveyHtmlForm,
+      html: `
+        <style>
+          #jspsych-survey-html-form {
+            background: white;
+            padding: 30px 40px;
+            border-radius: 8px;
+          }
+          #jspsych-survey-html-form-next {
+            display: block;
+            margin: 10px auto 0;
+          }
+          #jspsych-survey-html-form-next:disabled {
+            opacity: 0.4;
+            cursor: not-allowed;
+          }
+        </style>
+        <p>What strategies did you take to complete the task? Did you note anything down? Please respond honestly, your payment will not be affected by your response.</p>
+        <textarea id="test-resp-box" name="response" rows="5" cols="50"
+          style="resize: vertical; font-size: 16px; padding: 8px; display: block; margin: 0 auto;">
+        </textarea>
+      `,
+      autofocus: 'test-resp-box',
+      on_load: function() {
+        const displayElement = document.getElementById('jspsych-target');
+        document.body.style.backgroundImage = 'url("img/backgrounds/field_bg.jpg")';
+        document.body.style.backgroundSize = 'cover';
+        displayElement.style.backgroundImage = 'url("img/backgrounds/field_bg.jpg")';
+        displayElement.style.backgroundSize = 'cover';
+        displayElement.style.minHeight = '100vh';
+      }
+    };
+
+    const task_feedback3 = {
+      type: jsPsychSurveyHtmlForm,
+      html: `
+        <style>
+          #jspsych-survey-html-form {
+            background: white;
+            padding: 30px 40px;
+            border-radius: 8px;
+          }
+          #jspsych-survey-html-form-next {
+            display: block;
+            margin: 10px auto 0;
+          }
+          #jspsych-survey-html-form-next:disabled {
+            opacity: 0.4;
+            cursor: not-allowed;
+          }
+        </style>
+        <p>What did you think of the task?</p>
+        <textarea id="test-resp-box" name="response" rows="5" cols="50"
+          style="resize: vertical; font-size: 16px; padding: 8px; display: block; margin: 0 auto;">
+        </textarea>
+      `,
+      autofocus: 'test-resp-box',
+      on_load: function() {
+        const displayElement = document.getElementById('jspsych-target');
+        document.body.style.backgroundImage = 'url("img/backgrounds/field_bg.jpg")';
+        document.body.style.backgroundSize = 'cover';
+        displayElement.style.backgroundImage = 'url("img/backgrounds/field_bg.jpg")';
+        displayElement.style.backgroundSize = 'cover';
+        displayElement.style.minHeight = '100vh';
+      }
+    };
+
+    /* ===== BUILD TIMELINE ===== */
+    var timeline = [];
+    
+    // push settings and preload 
+    timeline.push(pavlovia_init)
+    timeline.push(preload);  
+    timeline.push({
+      type: jsPsychFullscreen,
+      fullscreen_mode: true,
+      on_finish: () => { document.documentElement.classList.add('hide-cursor'); }
+    });
+
+    // audio test
+    timeline.push(audio_test1);
+    timeline.push(audio_test2);
+
+    // instructions and practice trials
+    
+    // part 1 - trial structure and comprehension questions
+    timeline.push(instructions_1a);
+    timeline.push(instructions_1b);
+    timeline.push(instructions_1c);
+    timeline.push(instructions_1d);
+    timeline.push(instructions_1e);
+    practice_trials.forEach((trial_config) => {
+      timeline.push({
+        type: jsPsychCfLearning_trial,
+        animal_image: function() {
+          return window.selectedAnimal.stimulus;
+        },
+        ...trial_config  
+      });
+    });
+
+  // part 2 - happiness slider 
+   timeline.push(instructions_2a);
+   timeline.push(instructions_2b);
+   timeline.push(instructions_2c);
+
+  // real trials
+  real_trials.block_order.forEach((block_num, block_index) => {
+
+    const block_type = real_trials.all_blocks[block_num].type; 
+    const outcome_type = real_trials.all_blocks[block_num].outcome_type;
+    const block_trials = real_trials.all_blocks[block_num].trials;
+        
+    timeline.push(block_start_message(block_num, real_trials)); 
+        
+    block_trials.forEach((trial_config, trial_index) => {
+      timeline.push({
+        type: jsPsychCfLearning_trial,
+        animal_image: function() {
+         return window.selectedAnimal.stimulus;
+       },
+         ...trial_config
+       });
+
+       const should_show_happiness = real_trials.pilot_mode ? true : (trial_index + 1) % real_trials.trials_between_happiness === 0; 
+         
+       if (should_show_happiness) {
+        timeline.push({
+          type: jsPsychCfLearning_slider,
+          block: block_num,
+          rating_type: 'happiness',
+          sad_face_image: 'img/slider/sad.png',
+          happy_face_image: 'img/slider/happy.png',
+          trial_duration: null,
+          image_size: 50,
+          min: 0,
+          max: 100,
+          slider_start: 50,
+          step: 1,
+          prompt: '<p style="font-size: 24px;">How happy do you feel right now?</p>',
+          labels: ['Very Unhappy', 'Very Happy'],
+          require_movement: true,
+          animal_image: function() {
+            return window.selectedAnimal.stimulus;
+          },
+        });
+        timeline.push({
+          type: jsPsychCfLearning_slider,
+          block: block_num,
+          rating_type: 'boredom',
+          sad_face_image: 'img/slider/excited.png',
+          happy_face_image: 'img/slider/bored.png',
+          trial_duration: null,
+          image_size: 50,
+          min: 0,
+          max: 100,
+          slider_start: 50,
+          step: 1,
+          prompt: '<p style="font-size: 24px;">How bored do you feel right now?</p>',
+          labels: ['Not Bored<br>At All', 'Very Bored'],
+          require_movement: true,
+          animal_image: function() {
+            return window.selectedAnimal.stimulus;
+          },
+        })
+       }
+    });
+
+    timeline.push(block_feedback(block_num, real_trials));
+  });
+
+  // Finish task 
+
+  // Show total points and bonus 
+  timeline.push({
+    type: jsPsychCfLearning_instructions,
+    wait_for_audio: true,
+    block: 4,
+    audio: [
+      'audio/0053-Block.wav',
+      'audio/0054-Block.wav'
+    ],
+    pages: function() {
+      const totalPoints = jsPsych.data.get()
+        .filter({ trial_type: 'block-feedback' })
+        .select('total_points')  
+        .sum();
+
+      const allTrials = jsPsych.data.get()
+        .filter({trial_type: 'cf-learning'})  
+        .filter(trial => trial.block !== 0)
+        .values();
+
+      const totalTrials = allTrials.length;
+      const correctTrials = allTrials.filter(t => t.outcome_chosen > t.outcome_unchosen).length;
+      const pctCorrect = totalTrials > 0 ? correctTrials / totalTrials : 0;
+
+      let bonus;
+      if (pctCorrect >= 0.93)      bonus = 5;
+      else if (pctCorrect >= 0.90) bonus = 4;
+      else if (pctCorrect >= 0.70) bonus = 3;
+      else if (pctCorrect >= 0.60) bonus = 2;
+      else                         bonus = 1;
+
+        return [
+          "<p><b><span style='font-size: 28px;'>You have completed the task!</span></b></p><p>You collected a total of <b>" + totalPoints + "</b> pieces of food across all the environments, and you will be paid a bonus of <b>$" + bonus + "</b></p>",
+          "<p>Before we finish, please complete the following questionnaires. This should take no longer than 10-15 minutes.</p>"
+        ];
+      }
+    });
+
+  // Ask for task feedback - piloting only 
+  timeline.push(task_feedback1);
+  timeline.push(task_feedback2);
+  timeline.push(task_feedback3);
+
+  // Administer lsas 
+  timeline.push(lsas);
+
+  timeline.push({
+  type: jsPsychCallFunction,
+  func: function() {
+    jsPsych.data.get().addToAll(event_tally);
+  }
+});
+
+  // Finish and save data to pavlovia 
+  timeline.push(pavlovia_finish);
+
+  /* ===== START TASK ===== */
+  jsPsych.run(timeline);
+
+  </script>
+</html>

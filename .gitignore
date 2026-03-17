@@ -1,0 +1,7 @@
+test_index.html
+test_index_pavlovia.html
+node_modules/
+.DS_Store
+*.log
+.vscode/
+plugin_backups/
